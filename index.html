@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Graffiti Fal - Reszponzív</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+            color: white;
+            font-family: sans-serif;
+            background: linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.7)), url('https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80');
+            background-size: cover;
+            background-position: center;
+        }
+        
+        /* Álló módban felül van a menü */
+        .controls { 
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 45px;
+            padding: 4px 10px; 
+            display: flex; 
+            gap: 8px; 
+            box-sizing: border-box; 
+            background: rgba(15, 15, 15, 0.95); 
+            justify-content: center; 
+            align-items: center; 
+            z-index: 100; 
+            box-shadow: 0 3px 15px rgba(0,0,0,0.8);
+            border-bottom: 2px solid #333;
+        }
+        
+        input[type="color"] { width: 35px; height: 35px; border: 2px solid #444; cursor: pointer; border-radius: 5px; background: #222;}
+        button { 
+            padding: 5px 10px; border-radius: 5px; border: 2px solid #555; 
+            background: #333; color: #ccc; font-weight: bold; cursor: pointer; font-size: 13px; 
+            transition: 0.2s; text-transform: uppercase;
+        }
+        button.active { background: #ff4757; color: white; border: 2px solid #ff4757; box-shadow: 0 0 10px rgba(255,71,87,0.4); }
+        #clearBtn { background: #800000; color: white; border-color: #a00000; }
+
+        .canvas-container {
+            position: absolute;
+            top: 45px;
+            left: 0;
+            width: 100%;
+            height: calc(100vh - 45px);
+            padding: 5px; 
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #wall { 
+            background-image: url('https://images.unsplash.com/photo-1511285605577-4d62fb50d2f7?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80'); 
+            background-size: cover; 
+            background-position: center; 
+            touch-action: none; 
+            cursor: crosshair;
+            
+            width: 100%;
+            height: 100%;
+            border-radius: 4px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.9), inset 0 0 40px rgba(0,0,0,0.6);
+            border: 2px solid #111;
+        }
+
+        /* FEKVŐ MÓD: Ha a telefon fekvő helyzetben van, a menüt átrakjuk bal oldalra, hogy ne vegyen el helyet a vászon magasságából! */
+        @media (orientation: landscape) {
+            .controls {
+                top: 0;
+                left: 0;
+                width: 60px;
+                height: 100vh;
+                flex-direction: column;
+                justify-content: center;
+                border-bottom: none;
+                border-right: 2px solid #333;
+            }
+            .canvas-container {
+                top: 0;
+                left: 60px;
+                width: calc(100vw - 60px);
+                height: 100vh;
+            }
+        }
+
+        #sprayCanCursor {
+            display: none; 
+            position: fixed; 
+            pointer-events: none; 
+            z-index: 1000;
+            width: 70px; 
+            transform: translate(-25px, -10px); 
+            filter: drop-shadow(3px 5px 8px rgba(0,0,0,0.7));
+        }
+
+        @keyframes sprayAction {
+            0% { transform: translate(-25px, -10px) rotate(0deg); }
+            25% { transform: translate(-25px, -9px) rotate(-2deg); }
+            50% { transform: translate(-25px, -10px) rotate(0deg); }
+            75% { transform: translate(-25px, -11px) rotate(2deg); }
+            100% { transform: translate(-25px, -10px) rotate(0deg); }
+        }
+        .spraying {
+            animation: sprayAction 0.1s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sprayCanCursor">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <rect x="30" y="40" width="40" height="55" rx="5" fill="#c0c0c0" stroke="#222" stroke-width="3"/>
+            <rect id="canColorLabel" x="30" y="55" width="40" height="20" fill="#ffffff" stroke="#222" stroke-width="3"/>
+            <path d="M 30 40 Q 50 20 70 40 Z" fill="#909090" stroke="#222" stroke-width="3"/>
+            <rect x="46" y="18" width="8" height="15" fill="#666" stroke="#222" stroke-width="2"/>
+            <rect x="40" y="10" width="20" height="8" rx="2" fill="#222" stroke="#000" stroke-width="2"/>
+            <rect x="34" y="12" width="6" height="4" fill="#000"/>
+        </svg>
+    </div>
+
+    <div class="controls">
+        <input type="color" id="colorPicker" value="#ffffff" title="Színválasztó" onchange="updateCanColor()">
+        <button id="btnSpray" class="active" onclick="setTool('spray')">💨 Spray</button>
+        <button id="btnEraser" onclick="setTool('eraser')">🧽 Radír</button>
+        <button id="clearBtn" onclick="clearCanvas()">🗑️ Törlés</button>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="wall"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wall');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('colorPicker');
+        const sprayCanCursor = document.getElementById('sprayCanCursor');
+        const canColorLabel = document.getElementById('canColorLabel');
+
+        const btnSpray = document.getElementById('btnSpray');
+        const btnEraser = document.getElementById('btnEraser');
+
+        function resizeCanvas() {
+            let tempCanvas = document.createElement('canvas');
+            let tempCtx = tempCanvas.getContext('2d');
+            
+            if (canvas.width > 0 && canvas.height > 0) {
+                tempCanvas.width = canvas.width;
+                tempCanvas.height = canvas.height;
+                tempCtx.drawImage(canvas, 0, 0);
+            }
+
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+
+            if (tempCanvas.width > 0 && tempCanvas.height > 0) {
+                ctx.drawImage(tempCanvas, 0, 0, tempCanvas.width, tempCanvas.height, 0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        window.addEventListener('load', resizeCanvas);
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(resizeCanvas, 200);
+        });
+
+        let isDrawing = false;
+        let currentTool = 'spray';
+
+        const density = 50; 
+        const radius = 15;
+        const eraserRadius = 25;
+
+        function updateCanColor() {
+            canColorLabel.setAttribute('fill', colorPicker.value);
+            setTool('spray');
+        }
+        updateCanColor(); 
+
+        function moveSprayCan(x, y) {
+            if (currentTool === 'spray') {
+                sprayCanCursor.style.display = 'block';
+                sprayCanCursor.style.left = `${x}px`;
+                sprayCanCursor.style.top = `${y}px`;
+            } else {
+                sprayCanCursor.style.display = 'none';
+            }
+        }
+
+        function toggleSprayAnimation(active) {
+            if (active && currentTool === 'spray') {
+                sprayCanCursor.classList.add('spraying');
+            } else {
+                sprayCanCursor.classList.remove('spraying');
+            }
+        }
+
+        function drawSpray(x, y) {
+            if (!isDrawing) return;
+            ctx.fillStyle = colorPicker.value;
+            for (let i = 0; i < density; i++) {
+                const offsetX = getRandomOffset(radius);
+                const offsetY = getRandomOffset(radius);
+                ctx.fillRect(x + offsetX, y + offsetY, 2, 2);
+            }
+        }
+
+        function drawEraser(x, y) {
+            if (!isDrawing) return;
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.arc(x, y, eraserRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            if (currentTool === 'spray') {
+                drawSpray(x, y);
+            } else if (currentTool === 'eraser') {
+                drawEraser(x, y);
+            }
+        }
+
+        function getRandomOffset(radius) {
+            const randomAngle = Math.random() * (2 * Math.PI);
+            const randomRadius = Math.random() * radius;
+            return Math.cos(randomAngle) * randomRadius;
+        }
+
+        function setTool(tool) {
+            currentTool = tool;
+            if (tool === 'spray') {
+                btnSpray.classList.add('active');
+                btnEraser.classList.remove('active');
+                canvas.style.cursor = 'none'; 
+            } else {
+                btnEraser.classList.add('active');
+                btnSpray.classList.remove('active');
+                sprayCanCursor.style.display = 'none'; 
+                canvas.style.cursor = 'crosshair'; 
+            }
+        }
+        setTool('spray'); 
+
+        function clearCanvas() {
+            if(confirm("Biztosan letörlöd az egész falat?")) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        // --- ESEMÉNYKEZELŐK ---
+
+        canvas.addEventListener('mousedown', (e) => { 
+            isDrawing = true; 
+            toggleSprayAnimation(true);
+            draw(e); 
+        });
+        canvas.addEventListener('mousemove', (e) => { 
+            moveSprayCan(e.clientX, e.clientY);
+            draw(e); 
+        });
+        canvas.addEventListener('mouseup', () => { 
+            isDrawing = false; 
+            toggleSprayAnimation(false);
+        });
+        canvas.addEventListener('mouseleave', () => { 
+            isDrawing = false; 
+            sprayCanCursor.style.display = 'none'; 
+            toggleSprayAnimation(false);
+        });
+        canvas.addEventListener('mouseenter', (e) => { 
+            moveSprayCan(e.clientX, e.clientY); 
+        });
+
+        canvas.addEventListener('touchstart', (e) => { 
+            isDrawing = true; 
+            toggleSprayAnimation(true);
+            const touch = e.touches[0];
+            moveSprayCan(touch.clientX, touch.clientY);
+            draw(e); 
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', (e) => { 
+            e.preventDefault(); 
+            const touch = e.touches[0];
+            moveSprayCan(touch.clientX, touch.clientY);
+            draw(e); 
+        }, {passive: false});
+
+        canvas.addEventListener('touchend', () => { 
+            isDrawing = false; 
+            sprayCanCursor.style.display = 'none';
+            toggleSprayAnimation(false);
+        });
+    </script>
+</body>
+</html>
